@@ -5,6 +5,7 @@
     { "path": "/api/notifications/recensor-reminders", "schedule": "30 2 1,15 * *" },
     { "path": "/api/notifications/pending-approvals-reminders", "schedule": "30 2 */2 * *" },
     { "path": "/api/notifications/anniversary-reminders", "schedule": "30 2 1,11,21 * *" },
-    { "path": "/api/notifications/cleanup", "schedule": "30 2 1,15 * *" }
+    { "path": "/api/notifications/cleanup", "schedule": "30 2 1,15 * *" },
+    { "path": "/api/music-people/sync", "schedule": "30 20 * * *" }
   ]
 }

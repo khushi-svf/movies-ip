@@ -3,18 +3,9 @@
 import { DisabledActionButton } from "@/components/disabled-action-button";
 import { DataExportDialog, type ExportFieldDef } from "@/components/import-export/data-export-dialog";
 import { PersonCard } from "@/components/people/person-card";
+import { AddPersonMusicDialog } from "@/components/people/add-person-music-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -26,7 +17,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useUrlMultiSelectFilterState } from "@/hooks/use-url-multi-select-filter-state";
 import { MultiSelectFilter } from "@/components/ui/multi-select-filter";
-import { createPerson, getPeopleWithStats, getPersonMovieTitles, type PersonWithStats } from "@/lib/api/people";
+import { getPeopleWithStats, getPersonMovieTitles, type PersonWithStats } from "@/lib/api/people";
 import { cn } from "@/lib/utils";
 import {
   AlertTriangle,
@@ -35,7 +26,6 @@ import {
   ChevronRight,
   Clapperboard,
   Download,
-  Loader2,
   Plus,
   Search,
   Star,
@@ -58,8 +48,6 @@ const PEOPLE_EXPORT_FIELDS: ExportFieldDef[] = [
 
 type SortOption = "name_asc" | "name_desc" | "movies_desc" | "movies_asc";
 
-const inputCls = "bg-(--bg-raise)/40 border-(--svf-border) text-(--text) placeholder:text-(--text-faint) focus:border-slate-500 h-10";
-const selectTriggerCls = "bg-(--bg-raise)/40 border-(--svf-border) text-(--text) h-10";
 
 export default function PeoplePage() {
   const { profile } = useAuth();
@@ -83,29 +71,9 @@ export default function PeoplePage() {
   const toast = useAppToast();
   const [viewMode, setViewMode] = useState<"highlights" | "directory">("highlights");
 
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [newPersonName, setNewPersonName] = useState("");
-  const [newPersonRole, setNewPersonRole] = useState<"actor" | "director" | "both" | "">("");
-  const [creating, setCreating] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [exportData, setExportData] = useState<Record<string, unknown>[]>([]);
   const [exportLoading, setExportLoading] = useState(false);
-
-  const handleCreatePerson = async () => {
-    if (!newPersonName.trim()) return;
-    setCreating(true);
-    try {
-      await createPerson(newPersonName.trim(), newPersonRole || undefined);
-      setNewPersonName("");
-      setNewPersonRole("");
-      setCreateDialogOpen(false);
-      fetchPeople();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create person");
-    } finally {
-      setCreating(false);
-    }
-  };
 
   const handleOpenExport = async () => {
     setExportLoading(true);
@@ -165,7 +133,7 @@ export default function PeoplePage() {
     let result = [...people];
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      result = result.filter((p) => p.name.toLowerCase().includes(q));
+      result = result.filter((p) => p.name.toLowerCase().includes(q) || (p.local_name ?? "").toLowerCase().includes(q));
     }
     result.sort((a, b) => {
       if (sortBy === "name_asc") return a.name.localeCompare(b.name);
@@ -248,58 +216,7 @@ export default function PeoplePage() {
               <Download className="h-4 w-4" /> Export
             </Button>
             {canEdit ? (
-              <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-                <DialogTrigger asChild>
-                  <Button size="sm" className="h-9 gap-2 bg-red-600 hover:bg-red-500 text-white border-0 shadow-lg shadow-red-900/30">
-                    <Plus className="h-4 w-4" />
-                    Add Person
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-md bg-(--panel-solid) border-(--svf-border)/60">
-                  <DialogHeader>
-                    <DialogTitle className="text-(--text)">Add New Person</DialogTitle>
-                    <DialogDescription className="text-(--text-faint)">
-                      Create a new profile. You can assign them to movies later.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="grid gap-4 py-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="name" className="text-(--text)">Full Name *</Label>
-                      <Input
-                        id="name"
-                        placeholder="e.g. Satyajit Ray"
-                        value={newPersonName}
-                        onChange={(e) => setNewPersonName(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && handleCreatePerson()}
-                        className={inputCls}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="role" className="text-(--text)">Role</Label>
-                      <Select value={newPersonRole} onValueChange={(v) => setNewPersonRole(v as typeof newPersonRole)}>
-                        <SelectTrigger id="role" className={selectTriggerCls}>
-                          <SelectValue placeholder="Select role…" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="actor">Actor</SelectItem>
-                          <SelectItem value="director">Director</SelectItem>
-                          <SelectItem value="both">Actor &amp; Director</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  <DialogFooter>
-                    <Button variant="outline" onClick={() => { setCreateDialogOpen(false); setNewPersonName(""); setNewPersonRole(""); }}
-                      className="border-(--svf-border) text-(--text) hover:bg-(--hover)">
-                      Cancel
-                    </Button>
-                    <Button onClick={handleCreatePerson} disabled={creating || !newPersonName.trim()}
-                      className="bg-red-600 hover:bg-red-500 text-white border-0">
-                      {creating ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Creating…</> : "Create Profile"}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+              <AddPersonMusicDialog onAdded={fetchPeople} />
             ) : (
               <DisabledActionButton className="h-9 gap-2 bg-red-600 border-0 shadow-lg shadow-red-900/30" reason="You don't have permission to add people.">
                 <Plus className="h-4 w-4" />

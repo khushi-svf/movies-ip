@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import type { Person } from "@/lib/types/database";
 import { sanitizeError } from "@/lib/utils/sanitize-error";
+import { orContains } from "@/lib/utils/search";
 
 const supabase = createClient();
 export interface PersonWithStats extends Person {
@@ -10,7 +11,18 @@ export interface PersonWithStats extends Person {
   movies_as_director?: number;
   movies_list?: string[];
   movies?: any[];
+  /**
+   * people.name as stored in Movie IP. `name` on a PersonWithStats is the
+   * display name (Music IP's name when linked), so every list and card shows
+   * the Music name without changes; edit forms use local_name.
+   */
+  local_name?: string;
   // role is also stored on people.role in DB; PersonWithStats mirrors it
+}
+
+// name → display name; the stored name stays available as local_name.
+function withDisplayName<T extends Person>(p: T): T & { local_name: string } {
+  return { ...p, local_name: p.name, name: p.display_name || p.name };
 }
 
 // Title normalization (stripping "(Hindi)", "(Dubbed)", … so language versions
@@ -33,10 +45,11 @@ export async function getPeopleWithStats(options?: {
     let query = supabase.from("people_with_stats").select("*", { count: "exact" });
 
     if (options?.search) {
-      query = query.ilike("name", `%${options.search}%`);
+      // Display name (Music) or the Movie IP spelling
+      query = query.or(orContains(options.search, ["display_name", "name"]));
     }
 
-    query = query.order("name");
+    query = query.order("display_name");
 
     if (options?.limit) {
       query = query.limit(options.limit);
@@ -72,7 +85,7 @@ export async function getPeopleWithStats(options?: {
       }
 
       return {
-        ...person,
+        ...withDisplayName(person),
         role,
         movies_count: Number(person.movies_count) || 0,
         movies_as_actor: moviesAsActor,
@@ -123,7 +136,7 @@ export async function getPersonById(id: string): Promise<PersonWithStats | null>
     }
 
     return {
-      ...person,
+      ...withDisplayName(person as Person),
       role,
       movies_count: Number(person.movies_count) || 0,
       movies_as_actor: moviesAsActor,

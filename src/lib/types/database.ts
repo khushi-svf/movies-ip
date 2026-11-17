@@ -144,9 +144,19 @@ export interface Person {
   role?: 'actor' | 'director' | 'both'
   /** Public URL of the headshot in the images bucket; null until one is found. */
   image_url?: string | null
+  /** people_master.id in Music IP. Several Movie people may share one. */
+  music_person_id?: string | null
+  /** Music IP's name, cached at link time and by the daily sync. */
+  music_name?: string | null
+  music_synced_at?: string | null
+  link_status?: MusicLinkStatus
+  /** music_name when set, else name (generated column). Show this. */
+  display_name?: string
   created_at?: string
   updated_at?: string
 }
+
+export type MusicLinkStatus = 'linked' | 'needs_review' | 'unlinked'
 
 export interface MoviePeople {
   id: string

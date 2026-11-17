@@ -118,7 +118,7 @@ async function getMoviesFromTable(options?: {
     (data || []).map(async (movie: Record<string, unknown>) => {
       const { data: peopleData } = await supabase
         .from("movie_people")
-        .select("role, billing_order, people(name)")
+        .select("role, billing_order, people(name:display_name)")
         .eq("movie_id", movie.id)
         .order("billing_order");
 
@@ -173,7 +173,7 @@ async function getMovieByIdFromTable(id: string): Promise<MovieWithDetails | nul
 
   const { data: peopleData } = await supabase
     .from("movie_people")
-    .select("role, billing_order, people(name)")
+    .select("role, billing_order, people(name:display_name)")
     .eq("movie_id", id)
     .order("billing_order");
 
@@ -245,7 +245,7 @@ export async function getBulkMoviePlatformRights(movieIds: string[]): Promise<Re
 export async function getMovieCast(movieId: string): Promise<MoviePeople[]> {
   const { data, error } = await supabase
     .from("movie_people")
-    .select(`*, person:people(id, name, role)`)
+    .select(`*, person:people(id, name:display_name, role)`)
     .eq("movie_id", movieId)
     .eq("role", "Actor")
     .order("billing_order");
@@ -257,7 +257,7 @@ export async function getMovieCast(movieId: string): Promise<MoviePeople[]> {
 export async function getMovieDirectors(movieId: string): Promise<MoviePeople[]> {
   const { data, error } = await supabase
     .from("movie_people")
-    .select(`*, person:people(id, name, role)`)
+    .select(`*, person:people(id, name:display_name, role)`)
     .eq("movie_id", movieId)
     .eq("role", "Director");
 
@@ -388,12 +388,13 @@ export async function searchPeople(search: string): Promise<Person[]> {
   const { data, error } = await supabase
     .from("people")
     .select("*")
-    .ilike("name", `%${search}%`)
-    .order("name")
+    .or(orContains(search, ["display_name", "name"]))
+    .order("display_name")
     .limit(20);
 
   if (error) throw sanitizeError(error);
-  return data || [];
+  // Pickers show the display name (Music IP's name when linked)
+  return (data || []).map((p: Person) => ({ ...p, name: p.display_name || p.name }));
 }
 
 export async function addMoviePerson(
@@ -408,7 +409,7 @@ export async function addMoviePerson(
       { movie_id: movieId, person_id: personId, role, billing_order: billingOrder ?? null },
       { onConflict: "movie_id,person_id,role", ignoreDuplicates: false }
     )
-    .select(`*, person:people(id, name, role)`)
+    .select(`*, person:people(id, name:display_name, role)`)
     .single();
 
   if (error) throw sanitizeError(error);

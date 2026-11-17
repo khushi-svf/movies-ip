@@ -84,7 +84,7 @@ export async function GET(request: Request) {
   const { data: peopleRows } = ids.length
     ? await supabase
         .from("movie_people")
-        .select("movie_id, role, billing_order, people(name)")
+        .select("movie_id, role, billing_order, people(name:display_name)")
         .in("movie_id", ids)
         .order("billing_order")
     : { data: [] };

@@ -8,17 +8,7 @@ import {
   Card,
   CardContent
 } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -26,13 +16,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { createPerson, getPeopleWithStats, type PersonWithStats } from "@/lib/api/people";
+import { getPeopleWithStats, type PersonWithStats } from "@/lib/api/people";
 import {
   AlertTriangle,
   ArrowUpDown,
   Clapperboard,
   Download,
-  Loader2,
   Plus,
   Search,
   X
@@ -40,6 +29,9 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { stringCodec, useUrlFilterState } from "@/hooks/use-url-filter-state";
 import { useAppToast } from "@/hooks/use-app-toast";
+import { usePermission } from "@/hooks/use-permission";
+import { DisabledActionButton } from "@/components/disabled-action-button";
+import { AddPersonMusicDialog } from "@/components/people/add-person-music-dialog";
 
 const DIRECTOR_EXPORT_FIELDS: ExportFieldDef[] = [
   { key: "name", label: "Name" },
@@ -64,27 +56,10 @@ export default function DirectorsPage() {
   );
   const [loading, setLoading] = useState(true);
   const toast = useAppToast();
+  const { allowed: canEditPeople } = usePermission("edit", "person");
 
   // Create director dialog
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [newDirectorName, setNewDirectorName] = useState("");
-  const [creating, setCreating] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
-
-  const handleCreateDirector = async () => {
-    if (!newDirectorName.trim()) return;
-    setCreating(true);
-    try {
-      await createPerson(newDirectorName.trim(), "director");
-      setNewDirectorName("");
-      setCreateDialogOpen(false);
-      fetchDirectors();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create director");
-    } finally {
-      setCreating(false);
-    }
-  };
 
   const fetchDirectors = useCallback(async () => {
     try {
@@ -111,7 +86,7 @@ export default function DirectorsPage() {
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      result = result.filter(d => d.name.toLowerCase().includes(q));
+      result = result.filter(d => d.name.toLowerCase().includes(q) || (d.local_name ?? "").toLowerCase().includes(q));
     }
 
     result.sort((a, b) => {
@@ -139,45 +114,14 @@ export default function DirectorsPage() {
           >
             <Download className="h-4 w-4" /> Export
           </Button>
-          <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="h-9 gap-2 bg-red-600 hover:bg-red-500 text-white border-0 shadow-lg shadow-red-900/30">
-                <Plus className="h-4 w-4" />
-                Add Director
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-md bg-(--panel-solid) border-(--svf-border)/60">
-              <DialogHeader>
-                <DialogTitle className="text-(--text)">Add New Director</DialogTitle>
-                <DialogDescription className="text-(--text-faint)">
-                  Create a new profile. You can assign them to movies later.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="space-y-2">
-                  <Label htmlFor="name" className="text-(--text)">Full Name *</Label>
-                  <Input
-                    id="name"
-                    placeholder="e.g. Satyajit Ray"
-                    value={newDirectorName}
-                    onChange={(e) => setNewDirectorName(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleCreateDirector()}
-                    className="bg-(--bg-raise)/40 border-(--svf-border) text-(--text) placeholder:text-(--text-faint) focus:border-slate-500 h-10"
-                  />
-                </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => { setCreateDialogOpen(false); setNewDirectorName(""); }}
-                  className="border-(--svf-border) text-(--text) hover:bg-(--hover)">
-                  Cancel
-                </Button>
-                <Button onClick={handleCreateDirector} disabled={creating || !newDirectorName.trim()}
-                  className="bg-red-600 hover:bg-red-500 text-white border-0">
-                  {creating ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Creating…</> : "Create Profile"}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          {canEditPeople ? (
+            <AddPersonMusicDialog defaultRole="director" triggerLabel="Add Director" onAdded={fetchDirectors} />
+          ) : (
+            <DisabledActionButton className="h-9 gap-2 bg-red-600 border-0 shadow-lg shadow-red-900/30" reason="You don't have permission to add people.">
+              <Plus className="h-4 w-4" />
+              Add Director
+            </DisabledActionButton>
+          )}
         </div>
       </div>
 

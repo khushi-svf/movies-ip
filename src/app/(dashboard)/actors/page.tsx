@@ -8,17 +8,7 @@ import {
   Card,
   CardContent
 } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -26,12 +16,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { createPerson, getPeopleWithStats, type PersonWithStats } from "@/lib/api/people";
+import { getPeopleWithStats, type PersonWithStats } from "@/lib/api/people";
 import {
   AlertTriangle,
   ArrowUpDown,
   Download,
-  Loader2,
   Plus,
   Search,
   Star,
@@ -40,6 +29,9 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { stringCodec, useUrlFilterState } from "@/hooks/use-url-filter-state";
 import { useAppToast } from "@/hooks/use-app-toast";
+import { usePermission } from "@/hooks/use-permission";
+import { DisabledActionButton } from "@/components/disabled-action-button";
+import { AddPersonMusicDialog } from "@/components/people/add-person-music-dialog";
 
 const ACTOR_EXPORT_FIELDS: ExportFieldDef[] = [
   { key: "name", label: "Name" },
@@ -64,28 +56,10 @@ export default function ActorsPage() {
   );
   const [loading, setLoading] = useState(true);
   const toast = useAppToast();
+  const { allowed: canEditPeople } = usePermission("edit", "person");
 
   // Create actor dialog
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [newActorName, setNewActorName] = useState("");
-  const [creating, setCreating] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
-
-  const handleCreateActor = async () => {
-    if (!newActorName.trim()) return;
-    setCreating(true);
-    try {
-      await createPerson(newActorName.trim(), "actor");
-      setNewActorName("");
-      setCreateDialogOpen(false);
-      // Note: Actor won't appear in this list until assigned to a movie
-      fetchActors();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create actor");
-    } finally {
-      setCreating(false);
-    }
-  };
 
   const fetchActors = useCallback(async () => {
     try {
@@ -112,7 +86,7 @@ export default function ActorsPage() {
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      result = result.filter(a => a.name.toLowerCase().includes(q));
+      result = result.filter(a => a.name.toLowerCase().includes(q) || (a.local_name ?? "").toLowerCase().includes(q));
     }
 
     result.sort((a, b) => {
@@ -140,45 +114,14 @@ export default function ActorsPage() {
           >
             <Download className="h-4 w-4" /> Export
           </Button>
-          <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="h-9 gap-2 bg-red-600 hover:bg-red-500 text-white border-0 shadow-lg shadow-red-900/30">
-                <Plus className="h-4 w-4" />
-                Add Actor
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-md bg-(--panel-solid) border-(--svf-border)/60">
-              <DialogHeader>
-                <DialogTitle className="text-(--text)">Add New Actor</DialogTitle>
-                <DialogDescription className="text-(--text-faint)">
-                  Create a new profile. You can assign them to movies later.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="space-y-2">
-                  <Label htmlFor="name" className="text-(--text)">Full Name *</Label>
-                  <Input
-                    id="name"
-                    placeholder="e.g. Uttam Kumar"
-                    value={newActorName}
-                    onChange={(e) => setNewActorName(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleCreateActor()}
-                    className="bg-(--bg-raise)/40 border-(--svf-border) text-(--text) placeholder:text-(--text-faint) focus:border-slate-500 h-10"
-                  />
-                </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => { setCreateDialogOpen(false); setNewActorName(""); }}
-                  className="border-(--svf-border) text-(--text) hover:bg-(--hover)">
-                  Cancel
-                </Button>
-                <Button onClick={handleCreateActor} disabled={creating || !newActorName.trim()}
-                  className="bg-red-600 hover:bg-red-500 text-white border-0">
-                  {creating ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Creating…</> : "Create Profile"}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          {canEditPeople ? (
+            <AddPersonMusicDialog defaultRole="actor" triggerLabel="Add Actor" onAdded={fetchActors} />
+          ) : (
+            <DisabledActionButton className="h-9 gap-2 bg-red-600 border-0 shadow-lg shadow-red-900/30" reason="You don't have permission to add people.">
+              <Plus className="h-4 w-4" />
+              Add Actor
+            </DisabledActionButton>
+          )}
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { DisabledActionButton } from "@/components/disabled-action-button";
+import { musicEditUrl } from "@/lib/api/music-people-client";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,6 +32,7 @@ import {
   Clapperboard,
   Download,
   Edit,
+  ExternalLink,
   Film,
   Loader2,
   Megaphone,
@@ -42,7 +44,7 @@ import {
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { isAdminRole, isEditorRole } from "@/lib/types/database";
+import { canPerform } from "@/lib/permissions";
 
 interface MovieEntry {
   id: string;
@@ -72,7 +74,8 @@ export default function PersonDetailPage() {
   const router = useRouter();
   const personId = params.id as string;
   const { profile } = useAuth();
-  const canEdit = isAdminRole(profile?.role) || isEditorRole(profile?.role) || profile?.role === "legal";
+  // Every role except viewer can edit people.
+  const canEdit = canPerform(profile?.role, "edit", "person");
 
   const [person, setPerson] = useState<PersonWithStats | null>(null);
   const [movies, setMovies] = useState<MovieEntry[]>([]);
@@ -86,6 +89,7 @@ export default function PersonDetailPage() {
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
 
   const fetchPerson = useCallback(async () => {
     try {
@@ -125,7 +129,11 @@ export default function PersonDetailPage() {
   }, [personId]);
 
   useEffect(() => { fetchPerson(); }, [fetchPerson]);
-  useEffect(() => { if (person) { setEditName(person.name); setEditRole(person.role || ""); } }, [person]);
+  // person.name is the display name; the edit form works on the stored one.
+  useEffect(() => { if (person) { setEditName(person.local_name ?? person.name); setEditRole(person.role || ""); } }, [person]);
+
+  const isLinked = !!person?.music_person_id;
+
 
   const handleUpdatePerson = async () => {
     if (!editName.trim()) return;
@@ -303,7 +311,17 @@ export default function PersonDetailPage() {
             {person.name}
           </h1>
           <p style={{ fontSize: 13, color: "var(--text-faint)", marginTop: 4, fontWeight: 500 }}>{roleLabel}</p>
-
+          {isLinked && (
+            <div className="mt-2 flex flex-wrap items-center justify-center sm:justify-start gap-x-3 text-xs">
+              <span className="font-semibold text-(--st-active)" title="Name comes from Music IP">Linked ✓</span>
+              {canEdit && (
+                <a href={musicEditUrl(person.music_person_id!)} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-(--svf-accent-bright) hover:underline underline-offset-2">
+                  Edit in Music IP <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+          )}
 
         </div>
       </div>
@@ -468,8 +486,18 @@ export default function PersonDetailPage() {
           <div className="grid gap-4 py-4">
             <div className="space-y-2">
               <Label className={labelCls}>Full Name *</Label>
-              <Input value={editName} onChange={(e) => setEditName(e.target.value)}
+              <Input value={isLinked ? person.name : editName} onChange={(e) => setEditName(e.target.value)}
+                readOnly={isLinked} disabled={isLinked}
                 onKeyDown={(e) => e.key === "Enter" && handleUpdatePerson()} className={inputCls} />
+              {isLinked && (
+                <p className="text-xs text-(--text-faint)">
+                  The name comes from Music IP.{" "}
+                  <a href={musicEditUrl(person.music_person_id!)} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-(--svf-accent-bright) hover:underline underline-offset-2">
+                      Edit in Music IP <ExternalLink className="h-3 w-3" />
+                    </a>
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label className={labelCls}>Role</Label>
