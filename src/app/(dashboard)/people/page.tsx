@@ -4,6 +4,7 @@ import { DisabledActionButton } from "@/components/disabled-action-button";
 import { DataExportDialog, type ExportFieldDef } from "@/components/import-export/data-export-dialog";
 import { PersonCard } from "@/components/people/person-card";
 import { AddPersonMusicDialog } from "@/components/people/add-person-music-dialog";
+import { MusicIpMatches } from "@/components/people/music-ip-matches";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -157,6 +158,16 @@ export default function PeoplePage() {
 
   const hasFilters = searchQuery || roleFilter.length < ROLE_OPTIONS.length;
 
+  // For hiding Music IP matches that are already Movie IP people
+  const movieMusicIds = useMemo(
+    () => new Set(people.map((p) => p.music_person_id?.toLowerCase()).filter((id): id is string => !!id)),
+    [people]
+  );
+  const movieNames = useMemo(
+    () => new Set(people.flatMap((p) => [p.name, p.local_name ?? ""]).map((n) => n.trim().toLowerCase()).filter(Boolean)),
+    [people]
+  );
+
   return (
     <div className="space-y-4">
       {/* ── Compact toolbar ── */}
@@ -229,6 +240,10 @@ export default function PeoplePage() {
 
 
 
+      {viewMode === "directory" && canEdit && !loading && (
+        <MusicIpMatches query={searchQuery} movieMusicIds={movieMusicIds} movieNames={movieNames} onAdded={fetchPeople} />
+      )}
+
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {[...Array(8)].map((_, i) => (
@@ -298,7 +313,7 @@ export default function PeoplePage() {
           <div className="p-4 rounded-full bg-(--bg-raise) border border-(--svf-border) mb-4">
             <Users className="h-9 w-9 text-(--text-faint)" />
           </div>
-          <h3 className="font-bold text-base text-(--text)">No one found</h3>
+          <h3 className="font-bold text-base text-(--text)">{searchQuery.trim() ? "No one in Movie IP matches" : "No one found"}</h3>
           <p className="text-(--text-faint) max-w-xs text-center mt-2 text-sm">
             Try adjusting your search or filters to find what you're looking for.
           </p>

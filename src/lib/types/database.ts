@@ -154,6 +154,12 @@ export interface Person {
   display_name?: string
   created_at?: string
   updated_at?: string
+  /**
+   * Picker-only: a search hit that exists in Music IP but not yet in Movie IP.
+   * `id` is then the Music person id — resolve with ensureMoviePerson()
+   * before using it as a people.id.
+   */
+  music_only?: boolean
 }
 
 export type MusicLinkStatus = 'linked' | 'needs_review' | 'unlinked'

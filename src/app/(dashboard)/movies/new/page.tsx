@@ -17,8 +17,9 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAppToast } from "@/hooks/use-app-toast";
+import { usePersonSearch } from "@/hooks/use-person-search";
 import { useRequirePermission } from "@/hooks/use-require-permission";
-import { addMoviePerson, createMovie, getProductionHouses, removeMoviePerson, searchPeople } from "@/lib/api/movies";
+import { addMoviePerson, createMovie, ensureMoviePerson, getProductionHouses, removeMoviePerson } from "@/lib/api/movies";
 import { createMovieRights } from "@/lib/api/movie-rights";
 import { MovieRightsOwnedSection, newDraftRight, type DraftMovieRight } from "@/components/forms/movie-rights-owned-section";
 import type {
@@ -45,7 +46,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const CERTIFICATIONS = ["U", "UA", "U/A", "UA 7+", "UA 13+", "UA 16+", "A", "S", "V/U", "V/UA", "UNCENSORED", "TBD"];
 
@@ -336,9 +337,7 @@ export default function NewMoviePage() {
   const [cast, setCast] = useState<MoviePeople[]>([]);
   const [directors, setDirectors] = useState<MoviePeople[]>([]);
   const [addingRole, setAddingRole] = useState<"cast" | "director" | null>(null);
-  const [personSearch, setPersonSearch] = useState("");
-  const [personResults, setPersonResults] = useState<Person[]>([]);
-  const [searchingPeople, setSearchingPeople] = useState(false);
+  const { personSearch, personResults, searchingPeople, handlePersonSearch, resetPersonSearch } = usePersonSearch();
   const [activeTab, setActiveTab] = useState("basic");
 
   useEffect(() => {
@@ -349,21 +348,14 @@ export default function NewMoviePage() {
     });
   }, []);
 
-  const handlePersonSearch = useCallback(async (query: string) => {
-    setPersonSearch(query);
-    if (query.length < 2) { setPersonResults([]); return; }
-    setSearchingPeople(true);
-    try { const results = await searchPeople(query); setPersonResults(results); }
-    catch { setPersonResults([]); }
-    finally { setSearchingPeople(false); }
-  }, []);
 
   const handleAddCast = async (person: Person) => {
     if (!createdMovieId) return;
     try {
-      const entry = await addMoviePerson(createdMovieId, person.id, "Actor", cast.length + 1);
+      const local = await ensureMoviePerson(person, "actor");
+      const entry = await addMoviePerson(createdMovieId, local.id, "Actor", cast.length + 1);
       setCast(prev => [...prev, entry]);
-      setPersonSearch(""); setPersonResults([]); setAddingRole(null);
+      resetPersonSearch(); setAddingRole(null);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Failed to add cast member"); }
   };
 
@@ -375,9 +367,10 @@ export default function NewMoviePage() {
   const handleAddDirector = async (person: Person) => {
     if (!createdMovieId) return;
     try {
-      const entry = await addMoviePerson(createdMovieId, person.id, "Director");
+      const local = await ensureMoviePerson(person, "director");
+      const entry = await addMoviePerson(createdMovieId, local.id, "Director");
       setDirectors(prev => [...prev, entry]);
-      setPersonSearch(""); setPersonResults([]); setAddingRole(null);
+      resetPersonSearch(); setAddingRole(null);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Failed to add director"); }
   };
 
@@ -902,7 +895,7 @@ export default function NewMoviePage() {
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-(--text)">Cast (Actors)</span>
                   <Button variant="outline" size="sm" className="h-7 text-xs border-(--svf-border) text-(--text) hover:text-(--text) hover:bg-(--hover)"
-                    onClick={() => { setAddingRole(addingRole === "cast" ? null : "cast"); setPersonSearch(""); setPersonResults([]); }}>
+                    onClick={() => { setAddingRole(addingRole === "cast" ? null : "cast"); resetPersonSearch(); }}>
                     <Plus className="h-3 w-3 mr-1" />{addingRole === "cast" ? "Cancel" : "Add Actor"}
                   </Button>
                 </div>
@@ -918,13 +911,15 @@ export default function NewMoviePage() {
                         {personResults.map(p => (
                           <button key={p.id} className="w-full px-3 py-1.5 text-left text-sm text-(--text) hover:bg-(--hover) flex items-center justify-between" onClick={() => handleAddCast(p)}>
                             <span>{p.name}</span>
-                            {p.role && <span className="text-xs text-(--text-faint) capitalize">{p.role}</span>}
+                            {p.music_only
+                              ? <span className="text-xs text-(--text-faint)">From Music IP · adds to Movie IP</span>
+                              : p.role && <span className="text-xs text-(--text-faint) capitalize">{p.role}</span>}
                           </button>
                         ))}
                       </div>
                     )}
                     {personSearch.length >= 2 && !searchingPeople && personResults.length === 0 && (
-                      <p className="text-xs text-(--text-faint) px-1">No results. <Link href="/people" className="underline underline-offset-2 text-(--text-faint)">Create the person</Link> first.</p>
+                      <p className="text-xs text-(--text-faint) px-1">Not found in Movie IP or Music IP. <Link href="/people" className="underline underline-offset-2 text-(--text-faint)">Add them on the People page</Link> first.</p>
                     )}
                   </div>
                 )}
@@ -944,7 +939,7 @@ export default function NewMoviePage() {
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-(--text)">Directors</span>
                   <Button variant="outline" size="sm" className="h-7 text-xs border-(--svf-border) text-(--text) hover:text-(--text) hover:bg-(--hover)"
-                    onClick={() => { setAddingRole(addingRole === "director" ? null : "director"); setPersonSearch(""); setPersonResults([]); }}>
+                    onClick={() => { setAddingRole(addingRole === "director" ? null : "director"); resetPersonSearch(); }}>
                     <Plus className="h-3 w-3 mr-1" />{addingRole === "director" ? "Cancel" : "Add Director"}
                   </Button>
                 </div>
@@ -960,13 +955,15 @@ export default function NewMoviePage() {
                         {personResults.map(p => (
                           <button key={p.id} className="w-full px-3 py-1.5 text-left text-sm text-(--text) hover:bg-(--hover) flex items-center justify-between" onClick={() => handleAddDirector(p)}>
                             <span>{p.name}</span>
-                            {p.role && <span className="text-xs text-(--text-faint) capitalize">{p.role}</span>}
+                            {p.music_only
+                              ? <span className="text-xs text-(--text-faint)">From Music IP · adds to Movie IP</span>
+                              : p.role && <span className="text-xs text-(--text-faint) capitalize">{p.role}</span>}
                           </button>
                         ))}
                       </div>
                     )}
                     {personSearch.length >= 2 && !searchingPeople && personResults.length === 0 && (
-                      <p className="text-xs text-(--text-faint) px-1">No results. <Link href="/people" className="underline underline-offset-2 text-(--text-faint)">Create the person</Link> first.</p>
+                      <p className="text-xs text-(--text-faint) px-1">Not found in Movie IP or Music IP. <Link href="/people" className="underline underline-offset-2 text-(--text-faint)">Add them on the People page</Link> first.</p>
                     )}
                   </div>
                 )}

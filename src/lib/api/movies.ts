@@ -1,4 +1,5 @@
 import { cachedQuery, notifyDataMutated } from "@/lib/api/cache";
+import { addLinkedPerson, MusicLinkError, searchMusic } from "@/lib/api/music-people-client";
 import { createClient } from "@/lib/supabase/client";
 import { canBypassApproval } from "@/lib/types/database";
 import type {
@@ -384,17 +385,59 @@ export async function getLanguages(): Promise<string[]> {
 // Re-exported from production-houses.ts for backward compatibility
 export { getProductionHouses } from "@/lib/api/production-houses";
 
+/**
+ * Cast/director picker search. Movie IP people first, then Music IP people
+ * (the shared people master) who aren't in Movie IP yet — flagged
+ * `music_only`. Pass a picked person through ensureMoviePerson() before use.
+ * If Music IP can't be reached, only Movie IP results come back.
+ */
 export async function searchPeople(search: string): Promise<Person[]> {
-  const { data, error } = await supabase
-    .from("people")
-    .select("*")
-    .or(orContains(search, ["display_name", "name"]))
-    .order("display_name")
-    .limit(20);
+  const [local, music] = await Promise.all([
+    supabase
+      .from("people")
+      .select("*")
+      .or(orContains(search, ["display_name", "name"]))
+      .order("display_name")
+      .limit(20),
+    searchMusic(search).catch(() => []),
+  ]);
 
-  if (error) throw sanitizeError(error);
+  if (local.error) throw sanitizeError(local.error);
   // Pickers show the display name (Music IP's name when linked)
-  return (data || []).map((p: Person) => ({ ...p, name: p.display_name || p.name }));
+  const localPeople: Person[] = (local.data || []).map((p: Person) => ({ ...p, name: p.display_name || p.name }));
+
+  const linkedIds = new Set(localPeople.map((p) => p.music_person_id?.toLowerCase()).filter(Boolean));
+  const localNames = new Set(localPeople.map((p) => p.name.trim().toLowerCase()));
+  const musicOnly: Person[] = music
+    .filter(
+      (m) =>
+        !m.linked_movie_people?.length &&
+        !linkedIds.has(m.id.toLowerCase()) &&
+        !localNames.has(m.name.trim().toLowerCase())
+    )
+    .map((m) => ({ id: m.id, name: m.name, music_person_id: m.id, music_only: true }));
+
+  return [...localPeople, ...musicOnly];
+}
+
+/**
+ * Turn a picker result into a Movie IP person. Music-only hits are added to
+ * Movie IP (linked to their Music person) first; if Movie IP already has
+ * someone with that name, that person is used instead.
+ */
+export async function ensureMoviePerson(person: Person, role: "actor" | "director"): Promise<Person> {
+  if (!person.music_only) return person;
+  try {
+    const added = await addLinkedPerson(person.id, role);
+    notifyDataMutated();
+    return { ...added, role: added.role ?? undefined, name: added.display_name || added.name };
+  } catch (err) {
+    const existing = err instanceof MusicLinkError && err.status === 409
+      ? (err.body.existing as Person | null | undefined)
+      : null;
+    if (existing) return { ...existing, name: existing.display_name || existing.name };
+    throw err;
+  }
 }
 
 export async function addMoviePerson(
